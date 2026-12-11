@@ -47,6 +47,8 @@ interface Props {
   osMultiplier: number;
   durationMs: number;
   seed: number;
+  /** 에임 드릴 설정 덮어쓰기 (/dev 조절용) */
+  aimTuning?: AimTuning;
   /** 캔버스 위 안내 한 줄 (예: 라운드·후보) */
   label?: string;
   onDone: (o: DrillOutcome) => void;
@@ -60,8 +62,10 @@ type Sim =
 
 export type Phase = "ready" | "running" | "done";
 
+export type AimTuning = Partial<Pick<AimConfig, "spawnIntervalMs" | "targetLifeMs" | "minRadiusRatio" | "maxRadiusRatio" | "holdRatio">>;
+
 export function DrillCanvas(props: Props) {
-  const { kind, actualDpi, candidateDpi, osMultiplier, durationMs, seed, label, onDone, overlay } = props;
+  const { kind, actualDpi, candidateDpi, osMultiplier, durationMs, seed, label, onDone, overlay, aimTuning } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sim = useRef<Sim | null>(null);
@@ -103,7 +107,7 @@ export function DrillCanvas(props: Props) {
     const scale = cursorScale(candidateDpi, actualDpi, m, osMultiplier);
     const common = { cursor, scale, mode: m, candidateDpi, seed, label };
     if (kind === "aim") {
-      const cfg = { ...DEFAULT_AIM_CONFIG, width, height, durationMs };
+      const cfg = { ...DEFAULT_AIM_CONFIG, ...aimTuning, width, height, durationMs };
       sim.current = { kind, cfg, state: createAim(seed), ...common };
     } else {
       const cfg = { ...DEFAULT_KITING_CONFIG, width, height, durationMs };

@@ -3,7 +3,8 @@
 // 드릴 한 판 단독 시험 (후보 DPI 를 손으로 넣음).
 
 import { useState } from "react";
-import { DrillCanvas, type DrillOutcome } from "./DrillCanvas";
+import { DrillCanvas, type AimTuning, type DrillOutcome } from "./DrillCanvas";
+import { DEFAULT_AIM_CONFIG } from "@/core/drill/aim";
 import type { DrillKind } from "@/core/drill/score";
 import { pointerSpeedMultiplier } from "@/core/aos";
 import { NumField, PointerSpeedField } from "./fields";
@@ -16,8 +17,27 @@ export function DrillPanel() {
   const [seconds, setSeconds] = useState("30");
   const [seed, setSeed] = useState("1");
   const [outcomes, setOutcomes] = useState<DrillOutcome[]>([]);
+  // 에임 조절 (SPEC 5.3 기본값에서 시작)
+  const [maxPct, setMaxPct] = useState(String(DEFAULT_AIM_CONFIG.maxRadiusRatio * 100));
+  const [minPct, setMinPct] = useState(String(DEFAULT_AIM_CONFIG.minRadiusRatio * 100));
+  const [lifeSec, setLifeSec] = useState(String(DEFAULT_AIM_CONFIG.targetLifeMs / 1000));
+  const [holdPct, setHoldPct] = useState(String(DEFAULT_AIM_CONFIG.holdRatio * 100));
+  const [intervalSec, setIntervalSec] = useState(String(DEFAULT_AIM_CONFIG.spawnIntervalMs / 1000));
 
-  const valid = [actualDpi, candidateDpi, seconds].every((v) => Number(v) > 0) && Number.isInteger(Number(seed));
+  const tuningOk =
+    [maxPct, minPct, lifeSec, intervalSec].every((v) => Number(v) > 0) &&
+    Number(minPct) <= Number(maxPct) && Number(maxPct) < 50 &&
+    Number(holdPct) >= 0 && Number(holdPct) < 100;
+  const aimTuning: AimTuning = {
+    maxRadiusRatio: Number(maxPct) / 100,
+    minRadiusRatio: Number(minPct) / 100,
+    targetLifeMs: Number(lifeSec) * 1000,
+    holdRatio: Number(holdPct) / 100,
+    spawnIntervalMs: Number(intervalSec) * 1000,
+  };
+
+  const valid =
+    [actualDpi, candidateDpi, seconds].every((v) => Number(v) > 0) && Number.isInteger(Number(seed)) && tuningOk;
 
   return (
     <section className="space-y-3">
@@ -42,6 +62,16 @@ export function DrillPanel() {
           시드 무작위
         </button>
       </div>
+      {kind === "aim" && (
+        <div className="flex flex-wrap items-end gap-3 rounded border border-zinc-800 p-3">
+          <span className="w-full text-sm text-zinc-400">에임 조절 — 크기는 화면 높이 대비 % (1080p에서 1% ≈ 11px)</span>
+          <NumField label="최대 크기 %" value={maxPct} onChange={setMaxPct} />
+          <NumField label="최소 크기 %" value={minPct} onChange={setMinPct} />
+          <NumField label="수명(초)" value={lifeSec} onChange={setLifeSec} />
+          <NumField label="최대 크기 유지 %" value={holdPct} onChange={setHoldPct} />
+          <NumField label="생성 간격(초)" value={intervalSec} onChange={setIntervalSec} />
+        </div>
+      )}
       <p className="text-sm text-zinc-500">
         같은 시드면 같은 과제가 나옵니다. 후보 DPI만 바꿔 두 번 해 보고 점수를 비교하세요.
       </p>
@@ -53,6 +83,7 @@ export function DrillPanel() {
           osMultiplier={pointerSpeedMultiplier(pointerSpeed)}
           durationMs={Number(seconds) * 1000}
           seed={Number(seed)}
+          aimTuning={aimTuning}
           onDone={(o) => setOutcomes((prev) => [o, ...prev])}
           overlay={({ start, paused, phase, exitFullscreen }) => (
             <div className="flex gap-3">
@@ -66,7 +97,9 @@ export function DrillPanel() {
           )}
         />
       ) : (
-        <p className="text-sm text-red-400">DPI·시간은 0보다 크고, 시드는 정수여야 합니다.</p>
+        <p className="text-sm text-red-400">
+          DPI·시간은 0보다 크고, 시드는 정수여야 합니다. 에임 조절: 최소 ≤ 최대 &lt; 50%, 유지 0~99%.
+        </p>
       )}
       {outcomes.length > 0 && (
         <table className="w-full text-left text-sm">

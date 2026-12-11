@@ -1,4 +1,4 @@
-// 에임 드릴 (SPEC 5.3). 표적이 나타나 줄어들다 사라진다. 좌클릭으로 맞힌다.
+// 에임 드릴 (SPEC 5.3). 표적이 나타나 잠시 최대 크기를 유지하다 줄어들며 사라진다. 좌클릭으로 맞힌다.
 
 import { distance, type Bounds, type Point } from "./cursor";
 import { nextRange, type RngState } from "./rng";
@@ -7,16 +7,20 @@ export interface AimConfig extends Bounds {
   durationMs: number;
   spawnIntervalMs: number;
   targetLifeMs: number;
-  minRadius: number;
-  maxRadius: number;
+  /** 표적 최대 반지름의 하한·상한 (화면 높이에 대한 비율) */
+  minRadiusRatio: number;
+  maxRadiusRatio: number;
+  /** 수명 중 최대 크기를 유지하는 앞부분 비율 (0~1), 나머지 동안 0까지 줄어듦 */
+  holdRatio: number;
 }
 
 export const DEFAULT_AIM_CONFIG: Omit<AimConfig, "width" | "height"> = {
   durationMs: 30_000,
-  spawnIntervalMs: 650,
-  targetLifeMs: 1_600,
-  minRadius: 14,
-  maxRadius: 34,
+  spawnIntervalMs: 800,
+  targetLifeMs: 2_500,
+  minRadiusRatio: 0.025,
+  maxRadiusRatio: 0.045,
+  holdRatio: 0.4,
 };
 
 export interface AimTarget extends Point {
@@ -55,14 +59,15 @@ export function aimFinished(state: AimState, cfg: AimConfig): boolean {
   return state.timeMs >= cfg.durationMs;
 }
 
-/** 표적의 현재 반지름 (시간에 따라 선형으로 줄어듦) */
+/** 표적의 현재 반지름: holdRatio 동안 최대, 이후 수명이 끝날 때까지 선형으로 줄어듦 */
 export function targetRadius(t: AimTarget, timeMs: number, cfg: AimConfig): number {
-  const left = 1 - (timeMs - t.bornAt) / cfg.targetLifeMs;
-  return Math.max(0, t.maxRadius * left);
+  const f = (timeMs - t.bornAt) / cfg.targetLifeMs;
+  if (f <= cfg.holdRatio) return t.maxRadius;
+  return Math.max(0, t.maxRadius * (1 - (f - cfg.holdRatio) / (1 - cfg.holdRatio)));
 }
 
 function spawn(state: AimState, cfg: AimConfig): AimState {
-  const [r, rng1] = nextRange(state.rng, cfg.minRadius, cfg.maxRadius);
+  const [r, rng1] = nextRange(state.rng, cfg.minRadiusRatio * cfg.height, cfg.maxRadiusRatio * cfg.height);
   const [x, rng2] = nextRange(rng1, r, cfg.width - r);
   const [y, rng] = nextRange(rng2, r, cfg.height - r);
   const target: AimTarget = { id: state.nextId, x, y, maxRadius: r, bornAt: state.nextSpawnAt };
