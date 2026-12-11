@@ -21,18 +21,15 @@ export function DrillPanel() {
   const [maxPct, setMaxPct] = useState(String(DEFAULT_AIM_CONFIG.maxRadiusRatio * 100));
   const [minPct, setMinPct] = useState(String(DEFAULT_AIM_CONFIG.minRadiusRatio * 100));
   const [lifeSec, setLifeSec] = useState(String(DEFAULT_AIM_CONFIG.targetLifeMs / 1000));
-  const [holdPct, setHoldPct] = useState(String(DEFAULT_AIM_CONFIG.holdRatio * 100));
   const [intervalSec, setIntervalSec] = useState(String(DEFAULT_AIM_CONFIG.spawnIntervalMs / 1000));
 
   const tuningOk =
     [maxPct, minPct, lifeSec, intervalSec].every((v) => Number(v) > 0) &&
-    Number(minPct) <= Number(maxPct) && Number(maxPct) < 50 &&
-    Number(holdPct) >= 0 && Number(holdPct) < 100;
+    Number(minPct) <= Number(maxPct) && Number(maxPct) < 50;
   const aimTuning: AimTuning = {
     maxRadiusRatio: Number(maxPct) / 100,
     minRadiusRatio: Number(minPct) / 100,
     targetLifeMs: Number(lifeSec) * 1000,
-    holdRatio: Number(holdPct) / 100,
     spawnIntervalMs: Number(intervalSec) * 1000,
   };
 
@@ -68,7 +65,6 @@ export function DrillPanel() {
           <NumField label="최대 크기 %" value={maxPct} onChange={setMaxPct} />
           <NumField label="최소 크기 %" value={minPct} onChange={setMinPct} />
           <NumField label="수명(초)" value={lifeSec} onChange={setLifeSec} />
-          <NumField label="최대 크기 유지 %" value={holdPct} onChange={setHoldPct} />
           <NumField label="생성 간격(초)" value={intervalSec} onChange={setIntervalSec} />
         </div>
       )}
@@ -98,7 +94,7 @@ export function DrillPanel() {
         />
       ) : (
         <p className="text-sm text-red-400">
-          DPI·시간은 0보다 크고, 시드는 정수여야 합니다. 에임 조절: 최소 ≤ 최대 &lt; 50%, 유지 0~99%.
+          DPI·시간은 0보다 크고, 시드는 정수여야 합니다. 에임 조절: 최소 ≤ 최대 &lt; 50%.
         </p>
       )}
       {outcomes.length > 0 && (

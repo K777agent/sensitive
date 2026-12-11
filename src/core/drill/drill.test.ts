@@ -40,17 +40,17 @@ test("에임: 같은 시드 → 같은 표적", () => {
 test("에임: 표적 클릭 → 적중·반응시간, 빈 곳 클릭 → 빗나감, 수명 지나면 만료", () => {
   let s = aimTick(createAim(1), aimCfg, 100); // t=0 표적 1개 생성, t=100
   const t = s.targets[0];
-  // 크기: 화면 높이 비율 안, 앞 40%(1000ms)는 최대 유지, 이후 줄어 수명 끝에 0
+  // 크기: 화면 높이 비율 안, 나타난 순간 최대에서 일정하게 줄어 수명(2초) 끝에 0
   assert.ok(t.maxRadius >= 0.025 * 720 && t.maxRadius <= 0.045 * 720);
-  assert.equal(targetRadius(t, 1000, aimCfg), t.maxRadius);
-  assert.ok(Math.abs(targetRadius(t, 1750, aimCfg) - t.maxRadius / 2) < 1e-9);
-  assert.equal(targetRadius(t, 2500, aimCfg), 0);
+  assert.equal(targetRadius(t, 0, aimCfg), t.maxRadius);
+  assert.ok(Math.abs(targetRadius(t, 1000, aimCfg) - t.maxRadius / 2) < 1e-9);
+  assert.equal(targetRadius(t, 2000, aimCfg), 0);
   s = aimClick(s, aimCfg, t);
   assert.equal(s.hits, 1);
   assert.equal(s.targets.length, 0);
   s = aimClick(s, aimCfg, { x: -100, y: -100 });
   assert.equal(s.misses, 1);
-  s = aimTick(s, aimCfg, 3300); // t=3400: 800ms 에 생긴 표적은 3300ms 에 만료
+  s = aimTick(s, aimCfg, 2800); // t=2900: 800ms 에 생긴 표적은 2800ms 에 만료
   assert.ok(s.expired >= 1);
   const r = aimResult(s);
   assert.equal(r.avgReactionSec, 0.1);

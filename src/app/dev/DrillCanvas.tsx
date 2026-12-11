@@ -62,7 +62,7 @@ type Sim =
 
 export type Phase = "ready" | "running" | "done";
 
-export type AimTuning = Partial<Pick<AimConfig, "spawnIntervalMs" | "targetLifeMs" | "minRadiusRatio" | "maxRadiusRatio" | "holdRatio">>;
+export type AimTuning = Partial<Pick<AimConfig, "spawnIntervalMs" | "targetLifeMs" | "minRadiusRatio" | "maxRadiusRatio">>;
 
 export function DrillCanvas(props: Props) {
   const { kind, actualDpi, candidateDpi, osMultiplier, durationMs, seed, label, onDone, overlay, aimTuning } = props;
