@@ -18,6 +18,7 @@ import {
   type KitingConfig, type KitingResult, type KitingState,
 } from "@/core/drill/kiting";
 import { candidateScore, type DrillKind } from "@/core/drill/score";
+import { recentFps, summarizeFrames, type FrameStats } from "@/core/drill/frames";
 
 export interface DrillOutcome {
   kind: DrillKind;
@@ -27,6 +28,8 @@ export interface DrillOutcome {
   aim?: AimResult;
   kiting?: KitingResult;
   score: number;
+  /** 프레임 측정 (SPEC 5.6) */
+  frames: FrameStats | null;
 }
 
 export interface OverlayControls {
@@ -57,10 +60,16 @@ interface Props {
 }
 
 type Sim =
-  | { kind: "aim"; cfg: AimConfig; state: AimState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number; label?: string }
-  | { kind: "kiting"; cfg: KitingConfig; state: KitingState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number; label?: string };
+  | { kind: "aim"; cfg: AimConfig; state: AimState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number; label?: string; frames: Frames }
+  | { kind: "kiting"; cfg: KitingConfig; state: KitingState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number; label?: string; frames: Frames };
 
 export type Phase = "ready" | "running" | "done";
+
+/** 프레임 간격 기록 + HUD 용 요약 캐시 (매 프레임 정렬하지 않도록 30프레임마다 갱신) */
+interface Frames {
+  intervals: number[];
+  live: FrameStats | null;
+}
 
 export type AimTuning = Partial<Pick<AimConfig, "spawnIntervalMs" | "targetLifeMs" | "minRadiusRatio" | "maxRadiusRatio">>;
 
@@ -105,7 +114,7 @@ export function DrillCanvas(props: Props) {
     canvas.height = height;
     const cursor = { x: width / 2, y: height / 2 };
     const scale = cursorScale(candidateDpi, actualDpi, m, osMultiplier);
-    const common = { cursor, scale, mode: m, candidateDpi, seed, label };
+    const common = { cursor, scale, mode: m, candidateDpi, seed, label, frames: { intervals: [], live: null } as Frames };
     if (kind === "aim") {
       const cfg = { ...DEFAULT_AIM_CONFIG, ...aimTuning, width, height, durationMs };
       sim.current = { kind, cfg, state: createAim(seed), ...common };
@@ -119,7 +128,7 @@ export function DrillCanvas(props: Props) {
   function finish(s: Sim) {
     setPhase("done");
     exit(); // 잠금만 푼다: 다음 과제를 위해 전체 화면은 유지
-    const base = { kind: s.kind, candidateDpi: s.candidateDpi, mode: s.mode, seed: s.seed };
+    const base = { kind: s.kind, candidateDpi: s.candidateDpi, mode: s.mode, seed: s.seed, frames: summarizeFrames(s.frames.intervals) };
     if (s.kind === "aim") {
       const aim = aimResult(s.state);
       onDone({ ...base, aim, score: candidateScore({ aim }) });
@@ -141,10 +150,13 @@ export function DrillCanvas(props: Props) {
     }
   }
 
-  useAnimationFrame((dt) => {
+  useAnimationFrame((dt, rawDt) => {
     const s = sim.current;
     const ctx = canvasRef.current?.getContext("2d");
     if (!s || !ctx) return;
+    const fr = s.frames;
+    fr.intervals.push(rawDt);
+    if (fr.intervals.length % 30 === 0) fr.live = summarizeFrames(fr.intervals);
     if (s.kind === "aim") {
       s.state = aimTick(s.state, s.cfg, dt);
       drawAim(ctx, s);
@@ -184,6 +196,13 @@ export function DrillCanvas(props: Props) {
       </p>
     </div>
   );
+}
+
+function frameLine(f: Frames): string {
+  const fps = recentFps(f.intervals);
+  const live = f.live;
+  return `FPS ${fps === null ? "-" : fps.toFixed(0)}` +
+    (live ? `  주사율 ${live.refreshFps.toFixed(0)}Hz  끊김 ${live.dropped}  최장 ${live.maxFrameMs.toFixed(1)}ms` : "");
 }
 
 function OverlaySlot({ render, controls }: { render: Props["overlay"]; controls: OverlayControls }) {
@@ -230,6 +249,7 @@ function drawAim(ctx: CanvasRenderingContext2D, s: Extract<Sim, { kind: "aim" }>
   const r = aimResult(state);
   hud(ctx, [
     ...(s.label ? [s.label] : []),
+    frameLine(s.frames),
     `남은 시간 ${((cfg.durationMs - state.timeMs) / 1000).toFixed(1)}s`,
     `적중 ${r.hits}  빗나감 ${r.misses}  놓침 ${r.expired}  적중률 ${(r.accuracy * 100).toFixed(0)}%`,
   ]);
@@ -264,6 +284,7 @@ function drawKiting(ctx: CanvasRenderingContext2D, s: Extract<Sim, { kind: "kiti
   ctx.fill();
   hud(ctx, [
     ...(s.label ? [s.label] : []),
+    frameLine(s.frames),
     `남은 시간 ${((cfg.durationMs - state.timeMs) / 1000).toFixed(1)}s`,
     `적중 ${state.hits}  처치 ${state.kills}  피해 ${state.damageTaken}  잘못 클릭 ${state.misclicks}`,
   ]);

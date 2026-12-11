@@ -154,3 +154,26 @@ test("라운드: 후보 순서 × 드릴 순서로 과제, 결과 기록 후 추
   assert.throws(() => recordResult(r, { kind: "aim", aim }));
   assert.deepEqual(createRound(5, 0, "aim").tasks.map((t) => t.drill), ["aim", "aim"]);
 });
+
+test("프레임 측정 (5.6): 주사율 추정, 끊긴 프레임, 통과 기준", async () => {
+  const { summarizeFrames, recentFps } = await import("./frames");
+  assert.equal(summarizeFrames([]), null);
+  // 144Hz 로 1000 프레임, 끊김 없음
+  const smooth = Array.from({ length: 1000 }, () => 1000 / 144);
+  const a = summarizeFrames(smooth)!;
+  assert.ok(Math.abs(a.refreshFps - 144) < 1e-6);
+  assert.equal(a.dropped, 0);
+  assert.ok(a.ok);
+  // 1% 넘게 끊김 (20프레임이 2배 간격) → 실패
+  const stutter = [...smooth.slice(0, 980), ...Array.from({ length: 20 }, () => 2000 / 144)];
+  const b = summarizeFrames(stutter)!;
+  assert.equal(b.dropped, 20);
+  assert.ok(Math.abs(b.maxFrameMs - 2000 / 144) < 1e-9);
+  assert.equal(b.ok, false);
+  // 끊김 0.5% (5프레임) 이지만 1% low 는 주사율 → 통과
+  const few = [...smooth.slice(0, 995), ...Array.from({ length: 5 }, () => 40)];
+  assert.ok(summarizeFrames(few)!.ok);
+  // 최근 1초 FPS
+  assert.ok(Math.abs(recentFps(Array.from({ length: 300 }, () => 1000 / 60))! - 60) < 1e-6);
+  assert.equal(recentFps([]), null);
+});

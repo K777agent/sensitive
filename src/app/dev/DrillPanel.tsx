@@ -100,7 +100,7 @@ export function DrillPanel() {
       {outcomes.length > 0 && (
         <table className="w-full text-left text-sm">
           <thead className="text-zinc-400">
-            <tr><th>종류</th><th>후보 DPI</th><th>모드</th><th>시드</th><th>점수</th><th>상세</th></tr>
+            <tr><th>종류</th><th>후보 DPI</th><th>모드</th><th>시드</th><th>점수</th><th>프레임</th><th>상세</th></tr>
           </thead>
           <tbody>
             {outcomes.map((o, i) => (
@@ -110,6 +110,7 @@ export function DrillPanel() {
                 <td>{o.mode}</td>
                 <td>{o.seed}</td>
                 <td className="font-semibold">{o.score.toFixed(1)}</td>
+                <td><FrameSummary f={o.frames} /></td>
                 <td className="text-zinc-400"><OutcomeDetail o={o} /></td>
               </tr>
             ))}
@@ -117,6 +118,17 @@ export function DrillPanel() {
         </table>
       )}
     </section>
+  );
+}
+
+/** 프레임 측정 결과 한 줄 (SPEC 5.6) */
+export function FrameSummary({ f }: { f: DrillOutcome["frames"] }) {
+  if (!f) return <span className="text-zinc-500">-</span>;
+  return (
+    <span className={f.ok ? "text-green-400" : "text-red-400"}>
+      {f.ok ? "통과" : "미달"} · 평균 {f.avgFps.toFixed(0)} / 1% low {f.low1Fps.toFixed(0)} fps · 주사율 {f.refreshFps.toFixed(0)}Hz ·
+      끊김 {f.dropped}/{f.frames} · 최장 {f.maxFrameMs.toFixed(1)}ms
+    </span>
   );
 }
 

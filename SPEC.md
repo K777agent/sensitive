@@ -207,6 +207,17 @@ Windows 포인터 속도 배율 `M_os` ("포인터 정확도 향상" 꺼짐 기�
 - 최종 DPI (`step` 단위로 맞춘 값)와, 실제 DPI 대비 변화량 (예: 820 → 970, +150).
 - 참고값: cm/화면폭 = `화면가로픽셀 / (DPI × M_os) × 2.54`. 화면 가로 픽셀은 전체 화면 캔버스 크기(= `screen.width × devicePixelRatio`)로 자동으로 읽는다.
 
+### 5.6 프레임 측정
+
+- 브라우저는 모니터 주사율에 맞춰 그리므로(60Hz → 60fps, 144Hz → 144fps), 기준은 고정 60fps가 아니라 **모니터 주사율 유지**다.
+- 드릴 중 매 프레임 간격(ms)을 기록해 다음을 구한다 (`core/drill/frames.ts`):
+  - 주사율 간격 = 프레임 간격의 중앙값, 평균 FPS = 1000 / 평균 간격
+  - 1% low FPS = 1000 / (가장 느린 1% 프레임 간격, 99번째 백분위)
+  - 최장 프레임(ms), **끊긴 프레임** = 간격이 주사율 간격의 1.5배를 넘은 프레임 수
+- **통과 기준**: 끊긴 프레임이 전체의 1% 이하이고, 1% low FPS가 주사율의 90% 이상.
+- 일시정지 후 다시 시작한 첫 프레임은 빼고 잰다. 시뮬레이션은 프레임과 무관하게 시간 기준으로 계산하므로 FPS가 떨어져도 점수 규칙은 같다 (조작감만 영향).
+- `/dev`: 드릴 중 화면 구석에 최근 1초 FPS와 끊긴 프레임 수를 보여주고, 드릴이 끝나면 위 값과 통과 여부를 결과에 남긴다.
+
 ## 6. 지원 게임
 
 게임 데이터는 `id`, `이름`, `장르`를 가지고, FPS는 `yaw`와 감도 `step`을 가진다. **출처가 확인된 값만 확정으로 표시**하고, 확인 필요인 값은 확인 전까지 변환에 쓰지 않는다.
@@ -357,7 +368,8 @@ Windows 포인터 속도 배율 `M_os` ("포인터 정확도 향상" 꺼짐 기�
 **드릴용 훅**
 - `usePointerLock(ref, onMove)` — `@/hooks/usePointerLock`. `request(fullscreenEl?)`는 클릭 핸들러 안에서 부르고 `"raw" | "manual"`을 돌려준다. `fullscreenEl`을 주면 그 요소를 전체 화면으로 만든다. `exit()`는 잠금만, `exitAll()`은 잠금과 전체 화면을 푼다. `locked`가 false가 되면 드릴을 일시정지한다.
 - 전체 화면을 유지하려면 과제가 바뀌어도 **같은 캔버스·컨테이너를 계속 쓴다** (다시 만들면 전체 화면이 풀린다). `/dev`의 `DrillCanvas.tsx`가 예시다.
-- `useAnimationFrame(callback(dtMs), active)` — `@/hooks/useAnimationFrame`. 매 프레임 `aimTick`/`kitingTick`을 부를 때 쓴다.
+- `useAnimationFrame(callback(dtMs, rawDtMs), active)` — `@/hooks/useAnimationFrame`. 매 프레임 `aimTick`/`kitingTick`을 부를 때 쓴다. `dtMs`는 시뮬레이션용(최대 100ms로 자름), `rawDtMs`는 프레임 측정용 실제 간격.
+- 프레임 측정 `@/core/drill/frames`: `summarizeFrames(간격목록)` → `{ frames, refreshFps, avgFps, low1Fps, maxFrameMs, dropped, ok }` (5.6), `recentFps(간격목록, windowMs?)`
 
 드릴 화면 한 번의 흐름:
 
@@ -414,6 +426,7 @@ sensitive/
     │       ├── kiting.ts       # 카이팅 드릴
     │       ├── score.ts        # 5.4 점수, 추천, 후보 순서
     │       ├── round.ts        # 라운드 진행기 (과제 순서, 결과 기록, 추천)
+    │       ├── frames.ts       # 5.6 프레임 측정
     │       └── drill.test.ts
     ├── storage/
     │   ├── session.ts          # load / save / clear, 버전·모양 검사
@@ -439,7 +452,7 @@ sensitive/
 | 5. 훅 | 로직 | `usePsaSession`, `usePointerLock`, `useAnimationFrame` | 타입 검사·린트 통과 | 완료 (브라우저 동작은 UI 붙인 뒤 확인) |
 | 5b. AOS 자동 진행 로직 | 로직 | 라운드 진행기: 순서대로 low·high 드릴 → 결과 비교·추천 → 선택 → 다음 라운드를 자동으로 넘김 (훅 `useAosSession`), 전체 화면 + Pointer Lock, 포인터 속도 배율 | 테스트 + `/dev`에서 처음부터 끝까지 자동 진행 | 완료 (테스트, 브라우저 확인 필요) |
 | 6. FPS 화면 | UI | 장르→게임 선택, 설정 → 비교 라운드 → 결과, `/convert` | 끝까지 진행, 새로고침 후 이어짐, 되돌리기, 4.2 예시 값이 화면에 나옴 | 대기 |
-| 7. 드릴 화면 | UI | 에임·카이팅 캔버스 | Pointer Lock 해제 시 일시정지, 수동 모드 안내, 60fps | 대기 |
+| 7. 드릴 화면 | UI | 에임·카이팅 캔버스 | Pointer Lock 해제 시 일시정지, 수동 모드 안내, 모니터 주사율 유지(5.6 기준) | 대기 |
 | 8. AOS 흐름 | UI | 설정(실제 DPI·step) → 드릴 라운드 → 결과 | 조기 종료 포함 끝까지 진행, 점수 비교·추천, 결과 DPI와 변화량 | 대기 |
 | 9. 마무리 | UI | 오류 메시지, 결과 복사, 모바일 안내 | 수동 점검 통과 | 대기 |
 | 10. 배포 | — | `src/app/dev/` 삭제 후 공개 웹사이트 (`out/` 정적 파일 업로드) | 공개 URL에서 6·8단계 점검 재현 | 대기 |
@@ -466,3 +479,4 @@ sensitive/
 | 2026-12-12 | 마우스패드 폭 → 최소 DPI 확정(5.1b), PSA 입력에 `min` 추가(3.1). 5b 구현: 라운드 진행기 `round.ts`, `useAosSession`, 전체 화면 + Pointer Lock(`request(fullscreenEl)`), 포인터 속도 배율을 가상 커서에 반영. 저장 형식 v2(`cursorMode` 삭제 — 드릴 시작 때 판단, `pointerSpeed`·`padWidthCm` 추가), 저장 위치를 세션별로 지정 가능. `/dev`에 AOS 자동 진행 패널 추가 |
 | 2026-12-12 | 에임 드릴 표적을 크고 여유 있게: 반지름을 화면 높이 비율(2.5~4.5%)로, 수명 1.6초 → 2.5초(앞 40% 최대 크기 유지), 생성 간격 0.65초 → 0.8초. `/dev`에 에임 조절 칸 추가 |
 | 2026-12-12 | 에임 표적: 최대 크기 유지 구간을 없애고 처음부터 천천히 줄어들게 변경, 수명 2.5초 → 2.0초 |
+| 2026-12-12 | 프레임 측정 추가(5.6): 기준을 "60fps"에서 "모니터 주사율 유지"로, 끊긴 프레임·1% low 정의와 통과 기준. `/dev` 드릴 화면에 FPS 표시와 결과 기록 |

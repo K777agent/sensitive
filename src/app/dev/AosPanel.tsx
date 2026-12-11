@@ -8,8 +8,8 @@ import { defaultDpiStep } from "@/core/aos";
 import { ValidationError } from "@/core/validate";
 import { AOS_GAMES, type AosGameId } from "@/core/games";
 import type { DrillChoice } from "@/core/drill/score";
-import { DrillCanvas } from "./DrillCanvas";
-import { OutcomeDetail } from "./DrillPanel";
+import { DrillCanvas, type DrillOutcome } from "./DrillCanvas";
+import { FrameSummary, OutcomeDetail } from "./DrillPanel";
 import { NumField, PointerSpeedField } from "./fields";
 
 const DRILL_NAME = { aim: "에임", kiting: "카이팅" } as const;
@@ -25,6 +25,8 @@ export function AosPanel() {
   const [padWidth, setPadWidth] = useState("");
   const [rounds, setRounds] = useState("7");
   const [errors, setErrors] = useState<string[]>([]);
+  /** 직전 드릴의 프레임 측정 (SPEC 5.6) */
+  const [lastFrames, setLastFrames] = useState<DrillOutcome["frames"]>(null);
 
   function start() {
     setErrors([]);
@@ -106,9 +108,10 @@ export function AosPanel() {
             durationMs={a.setup.durationMs}
             seed={a.task?.seed ?? 0}
             label={a.task ? `라운드 ${a.round + 1} · ${a.task.candidate} ${a.task.candidateDpi} DPI · ${DRILL_NAME[a.task.drill]}` : undefined}
-            onDone={(o) =>
-              a.submit(o.kind === "aim" ? { kind: "aim", aim: o.aim! } : { kind: "kiting", kiting: o.kiting! })
-            }
+            onDone={(o) => {
+              setLastFrames(o.frames);
+              a.submit(o.kind === "aim" ? { kind: "aim", aim: o.aim! } : { kind: "kiting", kiting: o.kiting! });
+            }}
             overlay={({ start: startDrill, paused, exitFullscreen }) => (
               <div className="space-y-4 text-center">
                 {paused && (
@@ -164,6 +167,12 @@ export function AosPanel() {
                     </p>
                     <p className="text-sm text-zinc-400">마우스 소프트웨어에서 DPI를 {a.result.dpi}로 바꾸세요.</p>
                   </>
+                )}
+
+                {lastFrames && (
+                  <p className="text-xs">
+                    직전 드릴 프레임: <FrameSummary f={lastFrames} />
+                  </p>
                 )}
 
                 <div className="flex justify-center gap-3 text-sm">
