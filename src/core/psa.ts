@@ -12,6 +12,8 @@ export interface PsaInput {
   step: number;
   spread?: number;
   rounds?: number;
+  /** 탐색 하한 (예: 마우스패드 폭에서 구한 최소 DPI) */
+  min?: number;
 }
 
 export interface PsaHistoryEntry {
@@ -51,7 +53,19 @@ export function validatePsaInput(input: PsaInput): FieldError[] {
   if (!(Number.isInteger(rounds) && rounds >= 1)) {
     errors.push({ field: "rounds", message: "1 이상의 정수여야 합니다" });
   }
+  if (input.min !== undefined) {
+    if (!(Number.isFinite(input.min) && input.min >= 0)) {
+      errors.push({ field: "min", message: "0 이상의 숫자여야 합니다" });
+    } else if (errors.length === 0 && minLow(input.min, input.step) >= input.base * (1 + spread)) {
+      errors.push({ field: "min", message: "최소값이 시작 범위의 최댓값 이상입니다" });
+    }
+  }
   return errors;
+}
+
+/** min 을 step 단위로 올린 값 (snap 해도 min 아래로 내려가지 않도록) */
+function minLow(min: number, step: number): number {
+  return snap(Math.ceil(min / step - 1e-9) * step, step);
 }
 
 export function createSession(input: PsaInput): PsaState {
@@ -62,7 +76,7 @@ export function createSession(input: PsaInput): PsaState {
     step: input.step,
     spread,
     rounds: input.rounds ?? DEFAULT_ROUNDS,
-    low: input.base * (1 - spread),
+    low: Math.max(input.base * (1 - spread), input.min === undefined ? 0 : minLow(input.min, input.step)),
     high: input.base * (1 + spread),
     history: [],
   };

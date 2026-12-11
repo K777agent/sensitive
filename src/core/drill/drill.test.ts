@@ -117,3 +117,36 @@ test("후보 순서: 시드로 재현, 두 순서가 모두 나온다", () => {
   const orders = new Set(Array.from({ length: 20 }, (_, i) => candidateOrder(5, i)[0]));
   assert.equal(orders.size, 2);
 });
+
+test("가상 커서: raw 는 포인터 속도 배율도 곱한다", () => {
+  assert.equal(cursorScale(800, 800, "raw", 2), 2);
+  assert.equal(cursorScale(400, 800, "raw", 1.5), 0.75);
+  assert.equal(cursorScale(400, 800, "manual", 1.5), 1);
+});
+
+test("라운드: 후보 순서 × 드릴 순서로 과제, 결과 기록 후 추천", async () => {
+  const { createRound, currentTask, recordResult, roundComplete, roundRecommendation, roundScores } = await import("./round");
+  let r = createRound(5, 0, "both");
+  const [first, second] = candidateOrder(5, 0);
+  assert.deepEqual(r.tasks, [
+    { candidate: first, drill: "kiting" }, { candidate: first, drill: "aim" },
+    { candidate: second, drill: "kiting" }, { candidate: second, drill: "aim" },
+  ]);
+  const aim = { hits: 10, misses: 0, expired: 0, accuracy: 1, avgReactionSec: 0.4 };
+  const weak = { hits: 2, kills: 0, damageTaken: 50, misclicks: 3 };
+  const strong = { hits: 12, kills: 3, damageTaken: 10, misclicks: 0 };
+  // 과제 종류가 다르면 오류
+  assert.throws(() => recordResult(r, { kind: "aim", aim }));
+  r = recordResult(r, { kind: "kiting", kiting: first === "high" ? strong : weak });
+  assert.equal(roundRecommendation(r), null); // 아직 안 끝남
+  r = recordResult(r, { kind: "aim", aim });
+  r = recordResult(r, { kind: "kiting", kiting: first === "high" ? weak : strong });
+  assert.equal(currentTask(r)?.drill, "aim");
+  r = recordResult(r, { kind: "aim", aim });
+  assert.ok(roundComplete(r));
+  assert.equal(currentTask(r), null);
+  assert.equal(roundRecommendation(r), "high");
+  assert.ok(roundScores(r).high > roundScores(r).low);
+  assert.throws(() => recordResult(r, { kind: "aim", aim }));
+  assert.deepEqual(createRound(5, 0, "aim").tasks.map((t) => t.drill), ["aim", "aim"]);
+});

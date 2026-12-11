@@ -3,10 +3,9 @@
 import type { AosGameId, FpsGameId } from "@/core/games";
 import type { PsaState } from "@/core/psa";
 import type { DrillChoice } from "@/core/drill/score";
-import type { CursorMode } from "@/core/drill/cursor";
 
 export const STORAGE_KEY = "sensitive.session";
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
 
 export interface FpsSetup {
   genre: "fps";
@@ -22,8 +21,12 @@ export interface AosSetup {
   actualDpi: number;
   drills: DrillChoice;
   durationMs: number;
+  /** 시작할 때 읽은 화면 가로 실제 픽셀 (screen.width × devicePixelRatio) */
   screenWidthPx: number;
-  cursorMode: CursorMode;
+  /** Windows 포인터 속도 칸 (1~11) */
+  pointerSpeed: number;
+  /** 마우스패드 가로 폭(cm), 선택 */
+  padWidthCm?: number;
   /** 라운드별 드릴 과제·순서를 정하는 시드 */
   seed: number;
 }
@@ -60,18 +63,18 @@ function isSetup(v: unknown): v is SessionSetup {
   if (s.genre === "aos") {
     return (
       typeof s.gameId === "string" &&
-      ["actualDpi", "durationMs", "screenWidthPx", "seed"].every((k) => isNum(s[k])) &&
+      ["actualDpi", "durationMs", "screenWidthPx", "pointerSpeed", "seed"].every((k) => isNum(s[k])) &&
       ["kiting", "aim", "both"].includes(s.drills as string) &&
-      (s.cursorMode === "raw" || s.cursorMode === "manual")
+      (s.padWidthCm === undefined || isNum(s.padWidthCm))
     );
   }
   return false;
 }
 
-export function loadSession(store: KeyValueStore): SavedSession | null {
+export function loadSession(store: KeyValueStore, key = STORAGE_KEY): SavedSession | null {
   let raw: string | null;
   try {
-    raw = store.getItem(STORAGE_KEY);
+    raw = store.getItem(key);
   } catch {
     return null;
   }
@@ -85,18 +88,18 @@ export function loadSession(store: KeyValueStore): SavedSession | null {
   }
 }
 
-export function saveSession(store: KeyValueStore, setup: SessionSetup, psa: PsaState): void {
+export function saveSession(store: KeyValueStore, setup: SessionSetup, psa: PsaState, key = STORAGE_KEY): void {
   const value: SavedSession = { version: STORAGE_VERSION, setup, psa };
   try {
-    store.setItem(STORAGE_KEY, JSON.stringify(value));
+    store.setItem(key, JSON.stringify(value));
   } catch {
     // 저장 공간 부족·사생활 보호 모드: 복구 기능만 포기하고 계속 진행
   }
 }
 
-export function clearSession(store: KeyValueStore): void {
+export function clearSession(store: KeyValueStore, key = STORAGE_KEY): void {
   try {
-    store.removeItem(STORAGE_KEY);
+    store.removeItem(key);
   } catch {
     // 무시
   }

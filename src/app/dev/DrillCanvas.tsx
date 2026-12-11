@@ -1,8 +1,11 @@
 "use client";
 
 // 임시 시험용 드릴 캔버스 (SPEC 7.3 /dev). 실제 화면은 Antigravity 가 만든다.
+// 시작하면 컨테이너 전체를 전체 화면으로 바꾸고 마우스를 잠근다 (SPEC 5.1b).
+// 같은 캔버스를 계속 쓰면서 props(후보 DPI·드릴·시드)만 바꿔 다음 과제를 진행한다
+// — 캔버스를 다시 만들면 전체 화면이 풀리기 때문.
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { usePointerLock } from "@/hooks/usePointerLock";
 import { useAnimationFrame } from "@/hooks/useAnimationFrame";
 import { cursorScale, moveCursor, type CursorMode, type Point } from "@/core/drill/cursor";
@@ -26,29 +29,46 @@ export interface DrillOutcome {
   score: number;
 }
 
+export interface OverlayControls {
+  /** 클릭 핸들러에서 부른다: 전체 화면 + 잠금 후 드릴 시작 (일시정지 중이면 이어 하기) */
+  start: () => void;
+  paused: boolean;
+  phase: Phase;
+  mode: CursorMode | null;
+  /** 전체 화면과 잠금 해제 */
+  exitFullscreen: () => void;
+}
+
 interface Props {
   kind: DrillKind;
   actualDpi: number;
   candidateDpi: number;
+  /** Windows 포인터 속도 배율 */
+  osMultiplier: number;
   durationMs: number;
   seed: number;
+  /** 캔버스 위 안내 한 줄 (예: 라운드·후보) */
+  label?: string;
   onDone: (o: DrillOutcome) => void;
+  /** 드릴 중이 아닐 때 캔버스 위에 띄울 내용 */
+  overlay: (c: OverlayControls) => ReactNode;
 }
 
 type Sim =
-  | { kind: "aim"; cfg: AimConfig; state: AimState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number }
-  | { kind: "kiting"; cfg: KitingConfig; state: KitingState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number };
+  | { kind: "aim"; cfg: AimConfig; state: AimState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number; label?: string }
+  | { kind: "kiting"; cfg: KitingConfig; state: KitingState; cursor: Point; scale: number; mode: CursorMode; candidateDpi: number; seed: number; label?: string };
 
-type Phase = "ready" | "running" | "done";
+export type Phase = "ready" | "running" | "done";
 
-export function DrillCanvas({ kind, actualDpi, candidateDpi, durationMs, seed, onDone }: Props) {
+export function DrillCanvas(props: Props) {
+  const { kind, actualDpi, candidateDpi, osMultiplier, durationMs, seed, label, onDone, overlay } = props;
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sim = useRef<Sim | null>(null);
   const [phase, setPhase] = useState<Phase>("ready");
-  const [mode, setMode] = useState<CursorMode | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { locked, request, exit } = usePointerLock(canvasRef, (dx, dy) => {
+  const { locked, mode, request, exit, exitAll } = usePointerLock(canvasRef, (dx, dy) => {
     const s = sim.current;
     if (!s || phase !== "running") return;
     s.cursor = moveCursor(s.cursor, dx, dy, s.scale, s.cfg);
@@ -63,14 +83,15 @@ export function DrillCanvas({ kind, actualDpi, candidateDpi, durationMs, seed, o
     if (!canvas) return;
     let m: CursorMode;
     try {
-      m = await request();
+      m = await request(containerRef.current);
     } catch (e) {
       setError(`마우스 잠금 실패: ${(e as Error).message}`);
       return;
     }
-    setMode(m);
     if (phase === "running") return; // 일시정지에서 이어 하기
 
+    // 전체 화면 전환 뒤 크기가 바뀌므로 한 프레임 기다렸다가 잰다
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
     // 캔버스를 실제 화면 픽셀 1:1 로 맞춘다 (DPI 흉내가 정확하도록)
     const dpr = window.devicePixelRatio || 1;
     const rect = canvas.getBoundingClientRect();
@@ -79,20 +100,21 @@ export function DrillCanvas({ kind, actualDpi, candidateDpi, durationMs, seed, o
     canvas.width = width;
     canvas.height = height;
     const cursor = { x: width / 2, y: height / 2 };
-    const scale = cursorScale(candidateDpi, actualDpi, m);
+    const scale = cursorScale(candidateDpi, actualDpi, m, osMultiplier);
+    const common = { cursor, scale, mode: m, candidateDpi, seed, label };
     if (kind === "aim") {
       const cfg = { ...DEFAULT_AIM_CONFIG, width, height, durationMs };
-      sim.current = { kind, cfg, state: createAim(seed), cursor, scale, mode: m, candidateDpi, seed };
+      sim.current = { kind, cfg, state: createAim(seed), ...common };
     } else {
       const cfg = { ...DEFAULT_KITING_CONFIG, width, height, durationMs };
-      sim.current = { kind, cfg, state: createKiting(seed, cfg), cursor, scale, mode: m, candidateDpi, seed };
+      sim.current = { kind, cfg, state: createKiting(seed, cfg), ...common };
     }
     setPhase("running");
   }
 
   function finish(s: Sim) {
     setPhase("done");
-    exit();
+    exit(); // 잠금만 푼다: 다음 과제를 위해 전체 화면은 유지
     const base = { kind: s.kind, candidateDpi: s.candidateDpi, mode: s.mode, seed: s.seed };
     if (s.kind === "aim") {
       const aim = aimResult(s.state);
@@ -132,7 +154,10 @@ export function DrillCanvas({ kind, actualDpi, candidateDpi, durationMs, seed, o
 
   return (
     <div className="space-y-2">
-      <div className="relative">
+      <div
+        ref={containerRef}
+        className="relative bg-zinc-950 [&:fullscreen_canvas]:h-screen [&:fullscreen_canvas]:rounded-none [&:fullscreen_canvas]:border-0"
+      >
         <canvas
           ref={canvasRef}
           className="block h-[540px] w-full rounded border border-zinc-700 bg-zinc-950"
@@ -140,23 +165,25 @@ export function DrillCanvas({ kind, actualDpi, candidateDpi, durationMs, seed, o
           onContextMenu={(e) => e.preventDefault()}
         />
         {!running && (
-          <button
-            onClick={start}
-            className="absolute inset-0 m-auto h-12 w-64 rounded bg-sky-600 font-semibold text-white hover:bg-sky-500"
-          >
-            {paused ? "이어 하기 (클릭)" : phase === "done" ? "다시 하기" : "시작 (클릭)"}
-          </button>
+          <div className="absolute inset-0 flex items-center justify-center bg-zinc-950/80 p-6 text-zinc-100">
+            <div className="max-h-full max-w-3xl overflow-auto">
+              <OverlaySlot render={overlay} controls={{ start, paused, phase, mode, exitFullscreen: exitAll }} />
+              {error && <p className="mt-3 text-sm text-red-400">{error}</p>}
+            </div>
+          </div>
         )}
       </div>
       <p className="text-sm text-zinc-400">
         커서 모드: <b>{mode ?? "-"}</b>
         {mode === "manual" && " — 이 브라우저는 raw 입력을 지원하지 않습니다. 마우스 DPI를 후보값으로 직접 바꾸고 하세요."}
-        {" · "}Esc 로 잠금 해제(일시정지)
-        {kind === "kiting" && " · 우클릭 이동, 좌클릭(적 위) 공격"}
+        {" · "}Esc 로 일시정지 · 카이팅: 우클릭 이동, 좌클릭(적 위) 공격
       </p>
-      {error && <p className="text-sm text-red-400">{error}</p>}
     </div>
   );
+}
+
+function OverlaySlot({ render, controls }: { render: Props["overlay"]; controls: OverlayControls }) {
+  return <>{render(controls)}</>;
 }
 
 // ---- 그리기 ----
@@ -198,6 +225,7 @@ function drawAim(ctx: CanvasRenderingContext2D, s: Extract<Sim, { kind: "aim" }>
   }
   const r = aimResult(state);
   hud(ctx, [
+    ...(s.label ? [s.label] : []),
     `남은 시간 ${((cfg.durationMs - state.timeMs) / 1000).toFixed(1)}s`,
     `적중 ${r.hits}  빗나감 ${r.misses}  놓침 ${r.expired}  적중률 ${(r.accuracy * 100).toFixed(0)}%`,
   ]);
@@ -231,6 +259,7 @@ function drawKiting(ctx: CanvasRenderingContext2D, s: Extract<Sim, { kind: "kiti
   circle(ctx, state.player.x, state.player.y, cfg.playerRadius);
   ctx.fill();
   hud(ctx, [
+    ...(s.label ? [s.label] : []),
     `남은 시간 ${((cfg.durationMs - state.timeMs) / 1000).toFixed(1)}s`,
     `적중 ${state.hits}  처치 ${state.kills}  피해 ${state.damageTaken}  잘못 클릭 ${state.misclicks}`,
   ]);

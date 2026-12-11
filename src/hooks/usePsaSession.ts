@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useReducer } from "react";
 import * as psa from "@/core/psa";
-import { clearSession, loadSession, saveSession, type SessionSetup } from "@/storage/session";
+import { clearSession, loadSession, saveSession, STORAGE_KEY, type SessionSetup } from "@/storage/session";
 
 export type PsaStatus = "loading" | "idle" | "running" | "done";
 
@@ -42,20 +42,21 @@ export function newSeed(): number {
   return crypto.getRandomValues(new Uint32Array(1))[0] | 0;
 }
 
-export function usePsaSession() {
+/** storageKey: 저장 위치. 한 페이지에 세션이 둘 이상이면 서로 다른 키를 준다 */
+export function usePsaSession(storageKey: string = STORAGE_KEY) {
   const [state, dispatch] = useReducer(reducer, { loaded: false, setup: null, psa: null });
 
   // 정적 HTML 에는 localStorage 가 없으므로 첫 렌더 후에 불러온다
   useEffect(() => {
-    const saved = loadSession(window.localStorage);
+    const saved = loadSession(window.localStorage, storageKey);
     dispatch({ type: "restore", setup: saved?.setup ?? null, psa: saved?.psa ?? null });
-  }, []);
+  }, [storageKey]);
 
   useEffect(() => {
     if (!state.loaded) return;
-    if (state.setup && state.psa) saveSession(window.localStorage, state.setup, state.psa);
-    else clearSession(window.localStorage);
-  }, [state]);
+    if (state.setup && state.psa) saveSession(window.localStorage, state.setup, state.psa, storageKey);
+    else clearSession(window.localStorage, storageKey);
+  }, [state, storageKey]);
 
   /** 입력이 잘못되면 ValidationError 를 던진다 (errors 로 필드별 메시지) */
   const start = useCallback((setup: SessionSetup, input: psa.PsaInput) => {

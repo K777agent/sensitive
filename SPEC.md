@@ -34,6 +34,7 @@
 | `base` | — (필수) | 현재 값 (FPS: 현재 감도, AOS: 실제 DPI), `> 0` |
 | `spread` | `0.5` | 시작 범위 비율, `0 < spread < 1` |
 | `rounds` | `7` | 비교 횟수, `≥ 1` |
+| `min` | 없음 (선택) | 탐색 하한. 주면 `low ← max(low, min을 step 단위로 올림)`. `min`이 시작 high 이상이면 오류 |
 | `step` | 탐색 대상별 | 실제로 설정할 수 있는 최소 단위. FPS는 게임별(예: 0.001), AOS는 마우스 DPI 조절 단위 (5.1) |
 
 ### 3.2 절차
@@ -104,10 +105,32 @@ cm/360 → sens :  sens = 360 × 2.54 / (yaw × cm360 × DPI)
 ### 5.1 전제
 
 - 결과 DPI는 다음 조건에서 쓴다고 가정하고, 시작 화면에 안내한다.
-  - Windows 포인터 속도 6칸(기본, 배율 1.0), "포인터 정확도 향상" **꺼짐**
+  - "포인터 정확도 향상" **꺼짐** (브라우저에서 알아낼 수 없으므로 안내만 한다)
   - 게임 안 커서 감도는 기본값 또는 지금 값에서 바꾸지 않음
-  - 드릴을 게임과 **같은 모니터·같은 해상도**에서 전체 화면으로 진행
-- 이 조건에서는 커서가 OS 커서와 같은 속도로 움직이므로, 드릴에서 편한 DPI = 게임에서 편한 DPI로 본다. 게임별 보정은 하지 않는다.
+  - 드릴을 게임과 **같은 모니터**에서 진행 (드릴은 항상 전체 화면, 5.1b)
+- 이 조건에서는 드릴의 커서가 게임 커서와 같은 속도로 움직이므로, 드릴에서 편한 DPI = 게임에서 편한 DPI로 본다. 게임별 보정은 하지 않는다.
+- **마우스 DPI는 웹사이트가 직접 바꿀 수 없다** (브라우저는 마우스 하드웨어 설정에 접근하지 못하고, 제조사 소프트웨어만 가능). 그래서 비교 중의 DPI 변경은 가상 커서로 **자동으로** 흉내 내고(5.2), 사용자는 마지막에 결과 DPI 하나만 직접 설정한다.
+
+### 5.1b 시작 설정
+
+| 항목 | 입력 방식 | 쓰는 곳 |
+|---|---|---|
+| 지금 마우스 DPI | 사용자 입력 (필수) | PSA `base`, 가상 커서 배율 |
+| DPI 조절 단위 | 사용자 입력 (기본값 5.1a) | PSA `step` |
+| Windows 포인터 속도 (1~11칸) | 사용자 입력 (기본 6) | 가상 커서 배율 (5.2) |
+| 드릴 종류, 제한 시간 | 사용자 입력 (기본: 둘 다, 30초) | 5.3 |
+| 마우스패드 가로 폭(cm) | 사용자 입력 (선택) | 최소 DPI (아래) |
+| 화면 해상도 | **자동** (전체 화면 캔버스 크기 = 화면 실제 픽셀) | 드릴 영역, cm/화면폭 |
+| 모니터 물리 크기(인치) | **묻지 않음** — 커서 이동은 픽셀 단위라 결과에 영향 없음 | — |
+
+- **마우스패드 폭 → 최소 DPI**: 커서가 화면 끝에서 끝까지 가는 거리가 패드 폭보다 길면 쓸 수 없는 DPI다. 패드 폭을 넣으면 `최소 DPI = 화면가로픽셀 × 2.54 / (패드폭cm × M_os)`를 구해 PSA의 `min`으로 넘긴다 (3.1). 예: 1920px, 패드 40cm, 포인터 속도 6칸 → 약 122 DPI.
+- **전체 화면**: 드릴 시작 버튼을 누르면 드릴 영역을 전체 화면으로 바꾼 뒤 Pointer Lock을 건다. 전체 화면이 풀리면(Esc) 잠금도 풀리므로 일시정지한다.
+
+Windows 포인터 속도 배율 `M_os` ("포인터 정확도 향상" 꺼짐 기준):
+
+| 칸 | 1 | 2 | 3 | 4 | 5 | 6 (기본) | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `M_os` | 1/32 | 1/16 | 1/4 | 1/2 | 3/4 | 1 | 1.5 | 2 | 2.5 | 3 | 3.5 |
 
 ### 5.1a 현재 DPI에서 시작해 위아래로 좁혀 가기
 
@@ -132,13 +155,15 @@ cm/360 → sens :  sens = 360 × 2.54 / (yaw × cm360 × DPI)
 ```
 드릴 시작 시 Pointer Lock 요청 (가능하면 unadjustedMovement: true → OS 가속·포인터 속도 영향 제거)
 마우스 이동 이벤트마다:
-    가상커서.x += movementX × (후보 DPI / 실제 DPI)
-    가상커서.y += movementY × (후보 DPI / 실제 DPI)
+    배율 = 후보 DPI × M_os / 실제 DPI
+    가상커서.x += movementX × 배율
+    가상커서.y += movementY × 배율
     가상커서를 드릴 영역 안으로 제한
 ```
 
+- `unadjustedMovement`는 OS 포인터 속도를 거치지 않은 값을 주므로, 게임에서처럼 포인터 속도가 적용된 느낌을 내려고 `M_os`를 곱한다. PSA는 **마우스에 설정할 DPI 단위**로 진행하므로 결과를 그대로 마우스에 넣으면 된다.
 - 커서 위치는 실수로 유지한다 (후보 DPI가 실제보다 낮아도 움직임이 끊기지 않도록).
-- `unadjustedMovement`를 지원하지 않는 브라우저에서는 **수동 모드**로 바꾼다: 라운드마다 "마우스 DPI를 X로 바꾸세요"라고 안내하고, 배율 1.0으로 진행한다.
+- `unadjustedMovement`를 지원하지 않는 브라우저에서는 **수동 모드**로 바꾼다: 라운드마다 "마우스 DPI를 X로 바꾸세요"라고 안내하고, 배율 1.0으로 진행한다 (이 경우 브라우저가 이미 포인터 속도를 적용한 값을 준다).
 - Esc 등으로 Pointer Lock이 풀리면 드릴을 일시정지하고, 그 시도는 점수에서 뺀다.
 
 ### 5.3 드릴
@@ -179,7 +204,7 @@ cm/360 → sens :  sens = 360 × 2.54 / (yaw × cm360 × DPI)
 ### 5.5 결과
 
 - 최종 DPI (`step` 단위로 맞춘 값)와, 실제 DPI 대비 변화량 (예: 820 → 970, +150).
-- 참고값: cm/화면폭 = `화면가로픽셀 / DPI × 2.54` (포인터 속도 6칸 기준). 화면 가로 픽셀은 `screen.width × devicePixelRatio`로 읽고 사용자가 고칠 수 있다.
+- 참고값: cm/화면폭 = `화면가로픽셀 / (DPI × M_os) × 2.54`. 화면 가로 픽셀은 전체 화면 캔버스 크기(= `screen.width × devicePixelRatio`)로 자동으로 읽는다.
 
 ## 6. 지원 게임
 
@@ -294,7 +319,7 @@ cm/360 → sens :  sens = 360 × 2.54 / (yaw × cm360 × DPI)
 - `validateFpsSetting(setting)` — 오류 목록 (입력칸 옆 메시지용)
 
 **AOS 보조** — `@/core/aos`
-- `defaultDpiStep(dpi)`, `cmPerScreenWidth(screenWidthPx, dpi)`
+- `defaultDpiStep(dpi)`, `pointerSpeedMultiplier(칸)`, `POINTER_SPEED_MULTIPLIERS`, `cmPerScreenWidth(screenWidthPx, dpi, osMultiplier?)`, `minDpiForPad(screenWidthPx, padWidthCm, osMultiplier?)`
 
 **입력 오류** — `@/core/validate`
 - 계산 함수는 잘못된 입력에 `ValidationError`를 던진다. `error.errors`는 `{ field, message }[]`.
@@ -304,35 +329,47 @@ cm/360 → sens :  sens = 360 × 2.54 / (yaw × cm360 × DPI)
   - `s.status`: `"loading" | "idle" | "running" | "done"` (loading = 저장값 불러오는 중)
   - `s.setup`: 시작할 때 넘긴 설정 (`FpsSetup | AosSetup`, `@/storage/session`)
   - `s.pair`: 이번 라운드 `{ low, high }` (step에 맞춘 값), `s.round` / `s.rounds`, `s.estimate`(현재 추정치·최종 결과), `s.canUndo`, `s.history`
-  - `s.start(setup, { base, step, spread?, rounds? })` — 잘못된 입력이면 `ValidationError`
+  - `s.start(setup, { base, step, spread?, rounds?, min? })` — 잘못된 입력이면 `ValidationError`
   - `s.choose("low" | "high")`, `s.undo()`, `s.reset()`
 - 새로고침해도 진행 상태가 이어진다 (자동 저장·복구).
 - FPS: `base` = 현재 감도, `step` = 게임의 `step`. AOS: `base` = 실제 DPI, `step` = 사용자가 고른 DPI 단위.
-- AOS 설정의 `seed`는 `newSeed()`(같은 파일)로 만든다.
+- `usePsaSession(storageKey?)` — 저장 위치. 기본 `sensitive.session`.
+
+**AOS 자동 진행** — `@/hooks/useAosSession` (AOS는 이것만 쓰면 된다)
+- `const a = useAosSession()` (저장 위치 기본 `sensitive.session.aos`)
+  - `a.start({ gameId, actualDpi, step?, pointerSpeed?, drills?, durationMs?, padWidthCm?, screenWidthPx?, rounds? })` — 생략하면 기본값(5.1b). 화면 폭은 자동, 패드 폭을 주면 최소 DPI를 계산해 PSA `min`으로 넘긴다.
+  - `a.task`: 지금 할 드릴 `{ index, total, candidate, candidateDpi, drill, seed, durationMs, actualDpi, osMultiplier }` — 이 값으로 드릴을 만들고 끝나면 `a.submit({ kind: "aim", aim })` 또는 `{ kind: "kiting", kiting }`
+  - 라운드의 드릴이 다 끝나면 `a.roundComplete` = true, `a.scores`, `a.lowResult` / `a.highResult`, `a.recommendation` 표시 → `a.choose("low" | "high")`로 다음 라운드
+  - `a.retryRound()` 이번 라운드 다시, `a.undo()` 이전 라운드로, `a.reset()` 처음부터
+  - 끝나면 `a.status === "done"`, `a.result = { dpi, change, cmPerScreenWidth }`
+  - 라운드 진행 상태는 저장하지 않는다 (새로고침 시 그 라운드를 처음부터).
 
 **드릴** — `@/core/drill/*` (순수 함수, 화면은 그리기만)
 - 에임 `aim.ts`: `createAim(seed)`, `aimTick(state, cfg, dtMs)`, `aimClick(state, cfg, {x, y})`, `targetRadius(target, timeMs, cfg)`, `aimFinished`, `aimResult`, `DEFAULT_AIM_CONFIG`
 - 카이팅 `kiting.ts`: `createKiting(seed, cfg)`, `kitingTick`, `kitingMove`(우클릭), `kitingAttack`(좌클릭), `kitingFinished`, `kitingResult`, `DEFAULT_KITING_CONFIG`
 - 설정 `cfg`는 `{ ...DEFAULT_*_CONFIG, width, height, durationMs }` (width/height = 캔버스 크기, durationMs = 설정의 제한 시간)
-- 가상 커서 `cursor.ts`: `cursorScale(후보DPI, 실제DPI, mode)`, `moveCursor(pos, dx, dy, scale, bounds)`
-- 라운드 `score.ts`: `drillsFor(choice)`, `candidateOrder(seed, round)`(low/high 순서), `candidateScore`, `recommend(lowResult, highResult)` → `"low" | "high" | null`
+- 가상 커서 `cursor.ts`: `cursorScale(후보DPI, 실제DPI, mode, osMultiplier?)`, `moveCursor(pos, dx, dy, scale, bounds)`
+- 점수 `score.ts`: `drillsFor(choice)`, `candidateOrder(seed, round)`(low/high 순서), `candidateScore`, `recommend(lowResult, highResult)` → `"low" | "high" | null`
+- 라운드 진행기 `round.ts` (`useAosSession`이 씀): `createRound`, `currentTask`, `recordResult`, `roundComplete`, `roundScores`, `roundRecommendation`
 - 라운드 시드 `rng.ts`: `roundSeed(seed, round)` — 같은 라운드의 low와 high는 이 시드로 같은 과제를 받는다.
 
 **드릴용 훅**
-- `usePointerLock(ref, onMove)` — `@/hooks/usePointerLock`. `request()`는 클릭 핸들러 안에서 부르고 `"raw" | "manual"`을 돌려준다. `locked`가 false가 되면 드릴을 일시정지한다.
+- `usePointerLock(ref, onMove)` — `@/hooks/usePointerLock`. `request(fullscreenEl?)`는 클릭 핸들러 안에서 부르고 `"raw" | "manual"`을 돌려준다. `fullscreenEl`을 주면 그 요소를 전체 화면으로 만든다. `exit()`는 잠금만, `exitAll()`은 잠금과 전체 화면을 푼다. `locked`가 false가 되면 드릴을 일시정지한다.
+- 전체 화면을 유지하려면 과제가 바뀌어도 **같은 캔버스·컨테이너를 계속 쓴다** (다시 만들면 전체 화면이 풀린다). `/dev`의 `DrillCanvas.tsx`가 예시다.
 - `useAnimationFrame(callback(dtMs), active)` — `@/hooks/useAnimationFrame`. 매 프레임 `aimTick`/`kitingTick`을 부를 때 쓴다.
 
 드릴 화면 한 번의 흐름:
 
 ```
-mode = await request()                         // 시작 버튼 클릭 시
-scale = cursorScale(후보DPI, setup.actualDpi, mode)
-state = createAim(roundSeed(setup.seed, s.round))
+task = a.task
+mode = await request(컨테이너)                  // 시작 버튼 클릭 시: 전체 화면 + 잠금
+scale = cursorScale(task.candidateDpi, task.actualDpi, mode, task.osMultiplier)
+state = createAim(task.seed)
 onMove(dx, dy): cursor = moveCursor(cursor, dx, dy, scale, {width, height})
 좌클릭: state = aimClick(state, cfg, cursor)
 매 프레임: state = aimTick(state, cfg, dt); 그리기
-aimFinished → aimResult(state) 보관 → 다음 후보
-두 후보 끝 → recommend(...) 표시 → 사용자 선택 → s.choose(pick)
+aimFinished → a.submit({ kind: "aim", aim: aimResult(state) }) → a.task 가 다음 과제로 바뀜
+a.roundComplete → a.scores·a.recommendation 표시 → 사용자 선택 → a.choose(pick)
 ```
 
 ## 8. 폴더 구조
@@ -353,6 +390,13 @@ sensitive/
     │   ├── globals.css
     │   ├── page.tsx
     │   └── dev/                # 임시 시험 페이지 (폴더째 삭제하면 끝)
+    │       ├── page.tsx
+    │       ├── AosPanel.tsx    # AOS 자동 진행
+    │       ├── DrillPanel.tsx  # 드릴 한 판 (수동)
+    │       ├── DrillCanvas.tsx # 전체 화면 드릴 캔버스
+    │       ├── PsaPanel.tsx    # usePsaSession
+    │       ├── ConvertPanel.tsx
+    │       └── fields.tsx
     ├── components/             # ← Antigravity 담당 (아직 없음)
     ├── core/                   # 순수 로직 (DOM·React 없음)
     │   ├── games.ts            # 6장 게임 목록
@@ -368,12 +412,14 @@ sensitive/
     │       ├── aim.ts          # 에임 드릴
     │       ├── kiting.ts       # 카이팅 드릴
     │       ├── score.ts        # 5.4 점수, 추천, 후보 순서
+    │       ├── round.ts        # 라운드 진행기 (과제 순서, 결과 기록, 추천)
     │       └── drill.test.ts
     ├── storage/
     │   ├── session.ts          # load / save / clear, 버전·모양 검사
     │   └── session.test.ts
     └── hooks/
         ├── usePsaSession.ts    # useReducer + 자동 저장·복구
+        ├── useAosSession.ts    # AOS 자동 진행 (설정 → 라운드별 과제 → 추천 → 선택)
         ├── usePointerLock.ts   # Pointer Lock, raw/manual 판단
         └── useAnimationFrame.ts
 ```
@@ -390,6 +436,7 @@ sensitive/
 | 3. 저장 | 로직 | `storage/session.ts` | 왕복 동일, 버전 불일치·깨진 값은 `null`, 저장소 오류 무시 | 완료 (테스트) |
 | 4. 드릴 core | 로직 | `core/drill/` | 같은 시드 → 같은 과제, 커서 배율, 카이팅·에임 규칙, 점수 공식 | 완료 (테스트) |
 | 5. 훅 | 로직 | `usePsaSession`, `usePointerLock`, `useAnimationFrame` | 타입 검사·린트 통과 | 완료 (브라우저 동작은 UI 붙인 뒤 확인) |
+| 5b. AOS 자동 진행 로직 | 로직 | 라운드 진행기: 순서대로 low·high 드릴 → 결과 비교·추천 → 선택 → 다음 라운드를 자동으로 넘김 (훅 `useAosSession`), 전체 화면 + Pointer Lock, 포인터 속도 배율 | 테스트 + `/dev`에서 처음부터 끝까지 자동 진행 | 완료 (테스트, 브라우저 확인 필요) |
 | 6. FPS 화면 | UI | 장르→게임 선택, 설정 → 비교 라운드 → 결과, `/convert` | 끝까지 진행, 새로고침 후 이어짐, 되돌리기, 4.2 예시 값이 화면에 나옴 | 대기 |
 | 7. 드릴 화면 | UI | 에임·카이팅 캔버스 | Pointer Lock 해제 시 일시정지, 수동 모드 안내, 60fps | 대기 |
 | 8. AOS 흐름 | UI | 설정(실제 DPI·step) → 드릴 라운드 → 결과 | 조기 종료 포함 끝까지 진행, 점수 비교·추천, 결과 DPI와 변화량 | 대기 |
@@ -414,3 +461,5 @@ sensitive/
 | 2026-12-12 | 구현 시작. UI/UX는 Antigravity가 맡고 이 저장소는 로직(core·storage·hooks)을 먼저 만드는 것으로 분담(7.1). 테스트 러너를 Vitest → node:test + tsx로 변경(Node 20 호환·보안 경고). 드릴 세부 규칙·기본값 명시(5.3: 클릭 1번 = 공격 1번, 적중률 정의 등). UI가 쓰는 API(7.6) 추가. 폴더 구조를 실제 파일 기준으로 갱신, 구현 계획에 담당·상태 열 추가(0~5단계 완료) |
 | 2026-12-12 | 개발 환경을 Node 22로 올리고 테스트 러너를 Vitest로 되돌림 (`npm test`, `npm run test:watch`). `engines`·`.nvmrc` 추가. git 저장소 생성 |
 | 2026-12-12 | 임시 시험 페이지 `/dev` 추가 (드릴·PSA 훅·FPS 변환 시험용, 배포 전 삭제) |
+| 2026-12-12 | AOS 시작 설정 정리(5.1b): 화면 해상도는 자동, 모니터 물리 크기는 묻지 않음, Windows 포인터 속도 입력 추가(가상 커서 배율에 반영). 드릴은 항상 전체 화면. 마우스 DPI는 웹에서 직접 못 바꾸므로 가상 커서로 자동 흉내임을 명시. AOS 라운드 자동 진행 로직(5b단계) 추가. 마우스패드 폭 기반 최소 DPI는 제안으로 10장에 추가 |
+| 2026-12-12 | 마우스패드 폭 → 최소 DPI 확정(5.1b), PSA 입력에 `min` 추가(3.1). 5b 구현: 라운드 진행기 `round.ts`, `useAosSession`, 전체 화면 + Pointer Lock(`request(fullscreenEl)`), 포인터 속도 배율을 가상 커서에 반영. 저장 형식 v2(`cursorMode` 삭제 — 드릴 시작 때 판단, `pointerSpeed`·`padWidthCm` 추가), 저장 위치를 세션별로 지정 가능. `/dev`에 AOS 자동 진행 패널 추가 |

@@ -80,3 +80,11 @@ test("잘못된 입력은 ValidationError", () => {
   assert.throws(() => createSession({ base: 1, step: 1, rounds: 0 }), ValidationError);
   assert.throws(() => createSession({ base: 1, step: 1, rounds: 2.5 }), ValidationError);
 });
+
+test("min: low 를 min(step 단위로 올림) 이상으로, 너무 크면 오류", () => {
+  assert.deepEqual(currentPair(createSession({ base: 800, step: 50, min: 512 })), { low: 550, high: 1200 });
+  assert.deepEqual(currentPair(createSession({ base: 800, step: 50, min: 100 })), { low: 400, high: 1200 });
+  assert.deepEqual(currentPair(createSession({ base: 800, step: 50, min: 550 })), { low: 550, high: 1200 });
+  assert.throws(() => createSession({ base: 800, step: 50, min: 1200 }), ValidationError);
+  assert.throws(() => createSession({ base: 800, step: 50, min: -1 }), ValidationError);
+});

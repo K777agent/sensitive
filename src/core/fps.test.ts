@@ -48,3 +48,17 @@ test("AOS: DPI step 기본값과 cm/화면폭", () => {
   close(cmPerScreenWidth(1920, 800), 6.096);
   assert.throws(() => cmPerScreenWidth(0, 800), ValidationError);
 });
+
+test("AOS: 포인터 속도 배율, 패드 폭 → 최소 DPI, 배율 반영 cm/화면폭", async () => {
+  const { pointerSpeedMultiplier, minDpiForPad } = await import("./aos");
+  assert.equal(pointerSpeedMultiplier(6), 1);
+  assert.equal(pointerSpeedMultiplier(1), 1 / 32);
+  assert.equal(pointerSpeedMultiplier(11), 3.5);
+  assert.throws(() => pointerSpeedMultiplier(0), ValidationError);
+  assert.throws(() => pointerSpeedMultiplier(6.5), ValidationError);
+  close(minDpiForPad(1920, 40), 121.92); // SPEC 5.1b 예시
+  close(minDpiForPad(1920, 40, 2), 60.96);
+  close(cmPerScreenWidth(1920, 800, 2), 3.048);
+  // 최소 DPI 에서는 화면 끝까지 = 패드 폭
+  close(cmPerScreenWidth(1920, minDpiForPad(1920, 25, 1.5), 1.5), 25);
+});
