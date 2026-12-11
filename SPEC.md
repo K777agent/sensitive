@@ -248,6 +248,7 @@ cm/360 → sens :  sens = 360 × 2.54 / (yaw × cm360 × DPI)
 |---|---|
 | `/` | 감도 찾기 (장르 선택 후 FPS / AOS 흐름) |
 | `/convert` | FPS 감도 변환 |
+| `/dev` | **임시 시험 페이지** (로직 확인용, UI 완성 후 삭제). 드릴 단독 실행, PSA 훅, FPS 변환을 꾸밈 없이 시험한다. 검색 노출 막음(noindex) |
 
 ```
 / (FPS):  SetupForm ──▶ CompareRound ×rounds ──▶ ResultView
@@ -350,7 +351,8 @@ sensitive/
     ├── app/                    # ← Antigravity 담당 (지금은 create-next-app 기본 화면)
     │   ├── layout.tsx
     │   ├── globals.css
-    │   └── page.tsx
+    │   ├── page.tsx
+    │   └── dev/                # 임시 시험 페이지 (폴더째 삭제하면 끝)
     ├── components/             # ← Antigravity 담당 (아직 없음)
     ├── core/                   # 순수 로직 (DOM·React 없음)
     │   ├── games.ts            # 6장 게임 목록
@@ -392,7 +394,7 @@ sensitive/
 | 7. 드릴 화면 | UI | 에임·카이팅 캔버스 | Pointer Lock 해제 시 일시정지, 수동 모드 안내, 60fps | 대기 |
 | 8. AOS 흐름 | UI | 설정(실제 DPI·step) → 드릴 라운드 → 결과 | 조기 종료 포함 끝까지 진행, 점수 비교·추천, 결과 DPI와 변화량 | 대기 |
 | 9. 마무리 | UI | 오류 메시지, 결과 복사, 모바일 안내 | 수동 점검 통과 | 대기 |
-| 10. 배포 | — | 공개 웹사이트 (`out/` 정적 파일 업로드) | 공개 URL에서 6·8단계 점검 재현 | 대기 |
+| 10. 배포 | — | `src/app/dev/` 삭제 후 공개 웹사이트 (`out/` 정적 파일 업로드) | 공개 URL에서 6·8단계 점검 재현 | 대기 |
 
 ## 10. 결정 필요
 
@@ -411,3 +413,4 @@ sensitive/
 | 2026-12-12 | R6 Siege(0.00572958, 배율 0.02 기준)·Call of Duty(0.0066) yaw를 검색으로 확인해 확정 (커뮤니티 공통값, 공식 문서 없음, 출처 6.1). AOS는 지금 쓰는 DPI를 물어 그 위아래 값으로 좁혀 가는 흐름을 명시(5.1a), DPI `step`을 사용자 입력으로 변경(기본: 50의 배수면 50, 아니면 10). 드릴 제한 시간 30초 확정. 배포 방식: 공개 웹사이트(정적 호스팅) |
 | 2026-12-12 | 구현 시작. UI/UX는 Antigravity가 맡고 이 저장소는 로직(core·storage·hooks)을 먼저 만드는 것으로 분담(7.1). 테스트 러너를 Vitest → node:test + tsx로 변경(Node 20 호환·보안 경고). 드릴 세부 규칙·기본값 명시(5.3: 클릭 1번 = 공격 1번, 적중률 정의 등). UI가 쓰는 API(7.6) 추가. 폴더 구조를 실제 파일 기준으로 갱신, 구현 계획에 담당·상태 열 추가(0~5단계 완료) |
 | 2026-12-12 | 개발 환경을 Node 22로 올리고 테스트 러너를 Vitest로 되돌림 (`npm test`, `npm run test:watch`). `engines`·`.nvmrc` 추가. git 저장소 생성 |
+| 2026-12-12 | 임시 시험 페이지 `/dev` 추가 (드릴·PSA 훅·FPS 변환 시험용, 배포 전 삭제) |
